@@ -25,6 +25,7 @@ type Engine struct {
 	registry *tool.Registry
 	shell    *tool.ShellTool
 	config   Config
+	messages []Message // accumulated conversation history (for persistence)
 }
 
 // New creates a new engine.
@@ -37,16 +38,29 @@ func New(client provider.Client, registry *tool.Registry, shell *tool.ShellTool,
 		registry: registry,
 		shell:    shell,
 		config:   config,
+		messages: nil,
 	}
+}
+
+// GetMessages returns the accumulated conversation history after a run completes.
+// Returns nil if no conversation has been run yet.
+func (e *Engine) GetMessages() []Message {
+	return e.messages
 }
 
 // Run starts a ReAct loop for the given user input and returns an event channel.
 // The channel is closed when the loop finishes (final answer or error).
 func (e *Engine) Run(ctx context.Context, input string) <-chan Event {
+	return e.RunWithHistory(ctx, nil, input)
+}
+
+// RunWithHistory starts a ReAct loop with existing conversation history.
+// The channel is closed when the loop finishes (final answer or error).
+func (e *Engine) RunWithHistory(ctx context.Context, history []Message, input string) <-chan Event {
 	ch := make(chan Event, 64)
 	go func() {
 		defer close(ch)
-		e.runReActLoop(ctx, ch, input)
+		e.runReActLoopWithHistory(ctx, ch, history, input)
 	}()
 	return ch
 }
@@ -59,11 +73,16 @@ func emit(ch chan<- Event, evt Event) {
 	}
 }
 
-// runReActLoop is the core ReAct loop.
-func (e *Engine) runReActLoop(ctx context.Context, ch chan<- Event, input string) {
-	messages := []Message{
-		{Role: "user", Blocks: []ContentBlock{TextBlock{Content: input}}},
+// runReActLoopWithHistory is the core ReAct loop.
+func (e *Engine) runReActLoopWithHistory(ctx context.Context, ch chan<- Event, history []Message, input string) {
+	// Start with existing history (if resuming), or empty
+	messages := history
+	if messages == nil {
+		messages = []Message{}
 	}
+
+	// Add the new user input
+	messages = append(messages, Message{Role: "user", Blocks: []ContentBlock{TextBlock{Content: input}}})
 
 	reviewed := false // L3: track if we've done the review step
 
@@ -93,6 +112,7 @@ func (e *Engine) runReActLoop(ctx context.Context, ch chan<- Event, input string
 		blocks, err := e.streamAndCollect(ctx, ch, step, req)
 		if err != nil {
 			emit(ch, Event{Type: EventError, Step: step, Data: fmt.Sprintf("LLM error: %v", err)})
+			e.messages = messages // store for persistence
 			return
 		}
 
@@ -116,6 +136,7 @@ func (e *Engine) runReActLoop(ctx context.Context, ch chan<- Event, input string
 			}
 
 			emit(ch, Event{Type: EventResponse, Step: step, Data: finalAnswer})
+			e.messages = messages // store for persistence
 			return
 		}
 
@@ -143,6 +164,7 @@ func (e *Engine) runReActLoop(ctx context.Context, ch chan<- Event, input string
 	}
 
 	emit(ch, Event{Type: EventError, Data: "max steps reached"})
+	e.messages = messages // store for persistence
 }
 
 // streamAndCollect streams LLM response, emits events in real-time, and returns collected blocks.

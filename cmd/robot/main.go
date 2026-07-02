@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/peterh/liner"
 	"github.com/oneliang/AgentProjects/robot/internal/engine"
@@ -54,6 +55,14 @@ func main() {
 	ws, err := tool.NewWorkspace(workDir)
 	if err != nil {
 		fatal("create workspace: %v", err)
+	}
+
+	// Configure default tool timeout from config
+	if cfg.DefaultToolTimeout != "" {
+		timeout, err := time.ParseDuration(cfg.DefaultToolTimeout)
+		if err == nil {
+			tool.SetDefaultToolTimeout(timeout)
+		}
 	}
 
 	// Create tool registry
@@ -102,11 +111,26 @@ func main() {
 
 	line.SetMultiLineMode(false)
 
-	// Load history
+	// Load command history
 	historyFile := workDir + "/.robot/.history"
 	if f, err := os.Open(historyFile); err == nil {
 		line.ReadHistory(f)
 		f.Close()
+	}
+
+	// Load previous conversation (for resume)
+	var conversationHistory []engine.Message
+	conv := engine.LoadConversation(workDir)
+	if conv != nil && conv.MessageCount() > 0 {
+		fmt.Printf("Found previous conversation (%d messages, %s). Resume? [Y/n]: ", conv.MessageCount(), conv.FormatTimestamp())
+		answer, _ := line.Prompt("")
+		answer = strings.TrimSpace(strings.ToLower(answer))
+		if answer == "" || answer == "y" || answer == "yes" {
+			conversationHistory = conv.Messages
+			fmt.Printf("\033[32m✅ Resumed previous conversation.\033[0m\n\n")
+		} else {
+			fmt.Printf("\033[33m🗑️  Starting fresh.\033[0m\n\n")
+		}
 	}
 
 	for {
@@ -124,24 +148,42 @@ func main() {
 		if input == "exit" || input == "quit" {
 			break
 		}
+		if input == "clear" {
+			// Clear conversation file and memory history
+			engine.ClearConversation(workDir)
+			conversationHistory = nil
+			fmt.Println("\033[33m🗑️  Conversation cleared.\033[0m")
+			continue
+		}
 
 		line.AppendHistory(input)
 
-		events := eng.Run(ctx, input)
-		renderEvents(events)
+		// Run engine with conversation history (if resuming)
+		events := eng.RunWithHistory(ctx, conversationHistory, input)
+		renderEvents(events, cfg.OutputTruncate)
 		fmt.Println()
+
+		// Update conversation history for next iteration
+		conversationHistory = eng.GetMessages()
 	}
 
-	// Save history
+	// Save command history
 	robotDir := workDir + "/.robot"
 	os.MkdirAll(robotDir, 0o755)
 	if f, err := os.Create(historyFile); err == nil {
 		line.WriteHistory(f)
 		f.Close()
 	}
+
+	// Save conversation (if any)
+	if conversationHistory != nil && len(conversationHistory) > 0 {
+		if err := engine.SaveConversation(workDir, conversationHistory); err != nil {
+			slog.Warn("save conversation", "error", err)
+		}
+	}
 }
 
-func renderEvents(events <-chan engine.Event) {
+func renderEvents(events <-chan engine.Event, truncateLimit int) {
 	var thinkingStarted, textStarted bool
 	for evt := range events {
 		switch evt.Type {
@@ -194,8 +236,8 @@ func renderEvents(events <-chan engine.Event) {
 			if m, ok := evt.Data.(map[string]any); ok {
 				result, _ := m["result"].(string)
 				isErr, _ := m["error"].(bool)
-				if len(result) > 1000 {
-					result = result[:1000] + "..."
+				if len(result) > truncateLimit {
+					result = result[:truncateLimit] + "..."
 				}
 				if isErr {
 					fmt.Printf("\033[31m❌ %s\033[0m\n", result)
@@ -232,7 +274,7 @@ func renderEvents(events <-chan engine.Event) {
 			}
 		}
 	}
-	// End any streaming output with a newline + reset
+	// End any streaming output with a newline + reset (outside the loop)
 	if textStarted || thinkingStarted {
 		fmt.Print("\033[0m\n")
 	}

@@ -4,23 +4,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
 
 // Config represents the robot configuration.
 type Config struct {
-	Provider string `yaml:"provider"`
-	BaseURL  string `yaml:"base_url"`
-	Model    string `yaml:"model"`
-	APIKey   string `yaml:"api_key"`
+	Provider           string `yaml:"provider"`
+	BaseURL            string `yaml:"base_url"`
+	Model              string `yaml:"model"`
+	APIKey             string `yaml:"api_key"`
+	OutputTruncate     int    `yaml:"output_truncate"`     // max characters for tool output display (default 1000)
+	DefaultToolTimeout string `yaml:"default_tool_timeout"` // default timeout for tools (default "30s")
 }
 
 // DefaultConfig returns the default configuration.
 func DefaultConfig() Config {
 	return Config{
-		Provider: "openai",
-		Model:    "gpt-4o",
+		Provider:           "openai",
+		Model:              "gpt-4o",
+		OutputTruncate:     1000,
+		DefaultToolTimeout: "30s",
 	}
 }
 
@@ -56,6 +61,14 @@ func LoadConfig() (Config, error) {
 	}
 	if v := os.Getenv("ROBOT_API_KEY"); v != "" {
 		cfg.APIKey = v
+	}
+	if v := os.Getenv("ROBOT_OUTPUT_TRUNCATE"); v != "" {
+		if n, err := parseInt(v); err == nil && n > 0 {
+			cfg.OutputTruncate = n
+		}
+	}
+	if v := os.Getenv("ROBOT_DEFAULT_TOOL_TIMEOUT"); v != "" {
+		cfg.DefaultToolTimeout = v
 	}
 
 	return cfg, nil
@@ -93,6 +106,10 @@ func loadYAML(path string, cfg *Config) {
 		return // file doesn't exist or can't be read, skip
 	}
 	_ = yaml.Unmarshal(data, cfg)
+}
+
+func parseInt(s string) (int, error) {
+	return strconv.Atoi(s)
 }
 
 func (c Config) String() string {

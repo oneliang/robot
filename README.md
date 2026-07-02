@@ -7,12 +7,14 @@
 ## 快速开始
 
 ```bash
-# 编译
-make build        # 或 go build ./cmd/robot
+# 编译（推荐使用 make build，避免在根目录产生二进制文件）
+make build
 
 # 运行（首次运行自动创建 ~/.robot/config.yaml）
 make run          # 或 ./bin/robot
 ```
+
+**注意**: 请勿直接使用 `go build`，这会在项目根目录产生二进制文件。始终使用 `make build` 以确保构建产物统一输出到 `bin/` 目录。
 
 ## 配置
 
@@ -123,7 +125,7 @@ make vet             # go vet 静态检查
 ## 常用命令
 
 ```bash
-make build           # 编译到 bin/robot
+make build           # 编译到 bin/robot（推荐，避免根目录产生二进制文件）
 make run             # 编译并运行
 make fmt             # 格式化代码
 make lint            # 代码检查（需安装 golangci-lint）

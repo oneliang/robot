@@ -10,6 +10,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// DefaultToolTimeout is the default timeout for tool execution when not specified.
+// Can be configured via SetDefaultToolTimeout().
+var defaultToolTimeout = 30 * time.Second
+
+// SetDefaultToolTimeout configures the default timeout for tool execution.
+func SetDefaultToolTimeout(d time.Duration) {
+	defaultToolTimeout = d
+}
+
 // ToolDefinition represents a YAML tool definition file.
 type ToolDefinition struct {
 	Name        string      `yaml:"name"`
@@ -34,14 +43,14 @@ type ParamDef struct {
 	Description string `yaml:"description,omitempty"`
 }
 
-// ParseTimeout returns the parsed timeout duration, defaulting to 30s.
+// ParseTimeout returns the parsed timeout duration, defaulting to defaultToolTimeout.
 func (d *ToolDefinition) ParseTimeout() time.Duration {
 	if d.Execute.Timeout == "" {
-		return 30 * time.Second
+		return defaultToolTimeout
 	}
 	dur, err := time.ParseDuration(d.Execute.Timeout)
 	if err != nil {
-		return 30 * time.Second
+		return defaultToolTimeout
 	}
 	return dur
 }
