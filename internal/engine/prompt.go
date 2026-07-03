@@ -8,7 +8,9 @@ import (
 	"github.com/oneliang/robot/internal/tool"
 )
 
-func buildSystemPrompt(tools []tool.Tool, workDir string) string {
+// buildSystemPrompt builds the FIXED system prompt (cacheable).
+// Tool list is NOT included here - it will be added as a separate message block.
+func buildSystemPrompt(workDir string) string {
 	var sb strings.Builder
 
 	sb.WriteString(`You are Robot, a self-evolving AI agent. You solve problems by thinking step by step and using tools.
@@ -65,13 +67,29 @@ cp .robot/tools/my_tool.yaml ~/.robot/tools/
 7. **One tool, one purpose** — Each tool should do one thing well. If a tool is doing too much, split it.
 8. **Create tools when repeating** — If you find yourself running similar shell commands 2+ times, create a tool for it.
 9. **Stay within workspace** — All file operations must stay within ` + "`" + workDir + "`" + `. Never access files outside without explicit permission.
+`)
 
-## Available Tools
+	return sb.String()
+}
+
+// buildToolListMessage builds a DYNAMIC message containing all available tools.
+// This is added as the last message block before the user input, enabling prompt caching.
+func buildToolListMessage(tools []tool.Tool) string {
+	var sb strings.Builder
+
+	sb.WriteString(`## Available Tools
+
+The following tools are available for this task:
+
 `)
 
 	for _, t := range tools {
 		sb.WriteString(fmt.Sprintf("- **%s**: %s\n", t.Name(), t.Description()))
 	}
+
+	sb.WriteString(`
+**Important**: MCP tools (named with "mcp__" prefix) are external services. Use them when you need capabilities beyond shell commands, such as database queries, file system operations, or API integrations.
+`)
 
 	return sb.String()
 }

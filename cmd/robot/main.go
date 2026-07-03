@@ -73,7 +73,12 @@ func main() {
 	}
 	var mcpManager *mcp.Manager
 	if mcpLoader != nil {
-		mcpManager = mcp.NewManager(mcpLoader)
+		// Load MCP configuration file
+		if _, err := mcpLoader.Load(); err != nil {
+			slog.Warn("load MCP config", "error", err)
+		} else {
+			mcpManager = mcp.NewManager(mcpLoader)
+		}
 	}
 
 	// Create tool registry (with MCP manager)
@@ -123,7 +128,25 @@ func main() {
 	fmt.Println("🤖 Robot is ready. Type your message (Ctrl+C to quit).")
 	fmt.Printf("   Version:   %s (built %s)\n", version.Version, version.BuildTime)
 	fmt.Printf("   Workspace: %s\n", workDir)
-	fmt.Printf("   Provider:  %s (%s)\n\n", cfg.Provider, cfg.Model)
+	fmt.Printf("   Provider:  %s (%s)\n", cfg.Provider, cfg.Model)
+
+	// Show MCP status on startup
+	if mcpManager != nil {
+		servers := mcpManager.ListServers()
+		if len(servers) > 0 {
+			fmt.Printf("\n   MCP Servers (%d configured):\n", len(servers))
+			for _, srv := range servers {
+				if srv.Status == "running" {
+					fmt.Printf("   ✅ %s - %d tools\n", srv.Name, srv.ToolCount)
+				} else {
+					fmt.Printf("   ❌ %s - %s\n", srv.Name, srv.Status)
+					if srv.Error != "" {
+						fmt.Printf("      Error: %s\n", srv.Error)
+					}
+				}
+			}
+		}
+	}
 
 	// Main loop with liner (handles wide chars, history, line editing)
 	line := liner.NewLiner()

@@ -4,6 +4,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ type Manager struct {
 	loader  *Loader
 	clients map[string]*Client
 	tools   map[string]*MCPTool // fullName → MCPTool
+	errors  map[string]string   // serverName → error message
 	mu      sync.RWMutex
 }
 
@@ -26,10 +28,12 @@ func NewManager(ldr *Loader) *Manager {
 		loader:  ldr,
 		clients: make(map[string]*Client),
 		tools:   make(map[string]*MCPTool),
+		errors:  make(map[string]string),
 	}
 }
 
 // StartAll starts all configured MCP servers in parallel and returns discovered tools.
+// Errors from individual servers are logged but don't prevent successful servers from being used.
 func (m *Manager) StartAll(ctx context.Context) ([]types.Tool, error) {
 	var servers map[string]ServerConfig
 	if m.loader != nil {
@@ -39,20 +43,37 @@ func (m *Manager) StartAll(ctx context.Context) ([]types.Tool, error) {
 		return nil, nil
 	}
 
-	g, gCtx := errgroup.WithContext(ctx)
+	// Use errgroup WITHOUT shared context to allow partial failures
+	g := errgroup.Group{}
 	var mu sync.Mutex
 	var allTools []types.Tool
 
 	for name, srvCfg := range servers {
 		name, srvCfg := name, srvCfg
 		g.Go(func() error {
-			defer func() { recover() }()
-			c, srvTools, err := m.initServer(gCtx, name, srvCfg)
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("MCP server panic", "name", name, "panic", r)
+					m.mu.Lock()
+					m.errors[name] = fmt.Sprintf("panic: %v", r)
+					m.mu.Unlock()
+				}
+			}()
+			// Use the original context (not gCtx) for each server
+			c, srvTools, err := m.initServer(ctx, name, srvCfg)
 			if err != nil {
-				return fmt.Errorf("MCP server %s: %w", name, err)
+				slog.Error("MCP server init failed", "name", name, "error", err)
+				m.mu.Lock()
+				m.errors[name] = err.Error()
+				m.mu.Unlock()
+				// Don't return error - allow other servers to continue
+				return nil
 			}
+			slog.Info("MCP server started", "name", name, "tools", len(srvTools))
 			m.mu.Lock()
 			m.clients[name] = c
+			// Clear error if previously failed
+			delete(m.errors, name)
 			for _, t := range srvTools {
 				if mt, ok := t.(*MCPTool); ok {
 					m.tools[mt.Name()] = mt
@@ -66,9 +87,8 @@ func (m *Manager) StartAll(ctx context.Context) ([]types.Tool, error) {
 		})
 	}
 
-	if err := g.Wait(); err != nil {
-		return nil, err
-	}
+	// Wait for all servers to complete (ignore errors, we log them above)
+	_ = g.Wait()
 	return allTools, nil
 }
 
@@ -170,6 +190,8 @@ func (m *Manager) ListServers() []ServerInfo {
 			info.Command = srvCfg.Command
 			info.Args = srvCfg.Args
 		}
+
+		// Check if running
 		if _, ok := m.clients[name]; ok {
 			info.Status = "running"
 			// Count tools for this server
@@ -179,6 +201,9 @@ func (m *Manager) ListServers() []ServerInfo {
 				}
 			}
 			info.LastSeen = time.Now()
+		} else if errMsg, hasErr := m.errors[name]; hasErr {
+			info.Status = "error"
+			info.Error = errMsg
 		} else {
 			info.Status = "stopped"
 		}

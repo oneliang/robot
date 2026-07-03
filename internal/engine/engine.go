@@ -95,10 +95,20 @@ func (e *Engine) runReActLoopWithHistory(ctx context.Context, ch chan<- Event, h
 		}
 
 		tools := e.registry.AllTools()
-		systemPrompt := buildSystemPrompt(tools, e.config.WorkDir)
 
-		reqMessages := make([]Message, 0, len(messages)+1)
+		// Build FIXED system prompt (cacheable)
+		systemPrompt := buildSystemPrompt(e.config.WorkDir)
+
+		// Build DYNAMIC tool list message
+		toolListMessage := buildToolListMessage(tools)
+
+		// Construct request messages:
+		// 1. System prompt (fixed, cacheable)
+		// 2. Tool list (dynamic, added as "user" message for context)
+		// 3. Conversation history
+		reqMessages := make([]Message, 0, len(messages)+2)
 		reqMessages = append(reqMessages, Message{Role: "system", Blocks: []ContentBlock{TextBlock{Content: systemPrompt}}})
+		reqMessages = append(reqMessages, Message{Role: "user", Blocks: []ContentBlock{TextBlock{Content: toolListMessage}}})
 		reqMessages = append(reqMessages, messages...)
 
 		req := &provider.Request{
