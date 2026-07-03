@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider/internal"
+	"github.com/oneliang/robot/internal/provider/internal"
 )
 
 // RetryConfig configures retry behavior.

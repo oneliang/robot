@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
+	"github.com/oneliang/robot/internal/provider"
 )
 
 func TestConvertContentBlocks_Text(t *testing.T) {

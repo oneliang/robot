@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
-	"github.com/oneliang/AgentProjects/robot/internal/tool"
+	"github.com/oneliang/robot/internal/provider"
+	"github.com/oneliang/robot/internal/tool"
 )
 
 // Config configures the engine.

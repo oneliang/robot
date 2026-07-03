@@ -102,9 +102,57 @@ parameters:
 ```
 
 **Registry** (`registry.go`):
-- `Load()`: Scans permanent + temporary directories
+- `Load()`: Scans permanent + temporary directories + MCP tools
 - `Reload()`: Hot-reload each ReAct step
 - `Promote()`: Move temporary tool to permanent
+
+### MCP Integration (`internal/mcp/`)
+
+Robot supports **Model Context Protocol (MCP)** servers for external tool integration.
+
+**Architecture**:
+```
+MCP Server (external) → Client (stdio/HTTP) → Manager → Registry → Engine
+```
+
+**Key files**:
+- [client.go](internal/mcp/client.go): MCP client wrapper (stdio + HTTP/SSE transport)
+- [manager.go](internal/mcp/manager.go): Server lifecycle management
+- [mcptool.go](internal/mcp/mcptool.go): Tool adapter (implements Tool interface)
+- [loader.go](internal/mcp/loader.go): Configuration loader
+- [config.go](internal/mcp/config.go): Configuration types
+
+**Configuration** (`~/.robot/mcp.json`):
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/dir"],
+      "timeout": "60s"
+    },
+    "fetch": {
+      "type": "http",
+      "url": "http://localhost:3000/sse",
+      "headers": {"Authorization": "Bearer token"}
+    }
+  }
+}
+```
+
+**Tool naming**: `mcp__{server}__{tool}` (e.g., `mcp__filesystem__read_file`)
+
+**REPL commands**:
+- `/mcp add <name> -- <command> [args...]`: Add and start server
+- `/mcp list`: List configured servers
+- `/mcp remove <name>`: Remove server
+- `/mcp status [name]`: Show server status
+- `/mcp reload`: Reload all servers
+
+**Lifecycle**:
+- Servers start on `Registry.Load()` (parallel initialization, 10s timeout per server)
+- Tools registered alongside YAML tools (transparent to Engine)
+- Graceful shutdown on SIGINT/SIGTERM (3s timeout per server)
 
 ### Configuration (`cmd/robot/config.go`)
 
@@ -136,6 +184,7 @@ parameters:
 ## Runtime Directories
 
 - `~/.robot/config.yaml`: Configuration
+- `~/.robot/mcp.json`: MCP server configuration
 - `~/.robot/logs/robot.log`: Application logs
 - `~/.robot/tools/*.yaml`: Permanent tools
 - `<workspace>/.robot/tools/*.yaml`: Temporary tools
@@ -148,9 +197,9 @@ Providers are registered via **blank imports** in `cmd/robot/main.go`:
 
 ```go
 import (
-    _ "github.com/oneliang/AgentProjects/robot/internal/provider/anthropic"
-    _ "github.com/oneliang/AgentProjects/robot/internal/provider/ollama"
-    _ "github.com/oneliang/AgentProjects/robot/internal/provider/openai"
+    _ "github.com/oneliang/robot/internal/provider/anthropic"
+    _ "github.com/oneliang/robot/internal/provider/ollama"
+    _ "github.com/oneliang/robot/internal/provider/openai"
 )
 ```
 

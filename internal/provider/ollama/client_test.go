@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
+	"github.com/oneliang/robot/internal/provider"
 )
 
 func TestConvertMessages_TextOnly(t *testing.T) {

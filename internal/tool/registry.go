@@ -6,27 +6,34 @@ import (
 	"log/slog"
 	"os/exec"
 	"sync"
+	"time"
+
+	"github.com/oneliang/robot/internal/mcp"
 )
 
-// Registry manages available tools — both built-in, permanent, and temporary.
+// Registry manages available tools — both built-in, permanent, temporary, and MCP.
 type Registry struct {
-	mu        sync.RWMutex
-	tools     map[string]Tool
-	defs      map[string]*ToolDefinition // YAML definitions for dynamic tools
-	workspace *Workspace
+	mu         sync.RWMutex
+	tools      map[string]Tool
+	defs       map[string]*ToolDefinition // YAML definitions for dynamic tools
+	workspace  *Workspace
+	mcpManager *mcp.Manager
 }
 
 // NewRegistry creates a tool registry.
-func NewRegistry(ws *Workspace) *Registry {
+// If mcpManager is nil, MCP tools will not be loaded.
+func NewRegistry(ws *Workspace, mcpManager *mcp.Manager) *Registry {
 	return &Registry{
-		tools:     make(map[string]Tool),
-		defs:      make(map[string]*ToolDefinition),
-		workspace: ws,
+		tools:      make(map[string]Tool),
+		defs:       make(map[string]*ToolDefinition),
+		workspace:  ws,
+		mcpManager: mcpManager,
 	}
 }
 
 // Load scans both permanent and temporary directories and loads all tools.
 // Temporary tools override permanent tools of the same name.
+// Also loads MCP tools if MCP manager is configured.
 func (r *Registry) Load(shellTool Tool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -56,6 +63,20 @@ func (r *Registry) Load(shellTool Tool) error {
 	}
 	for _, def := range tempDefs {
 		r.registerDef(def)
+	}
+
+	// Load MCP tools
+	if r.mcpManager != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		mcpTools, err := r.mcpManager.StartAll(ctx)
+		if err != nil {
+			slog.Warn("MCP servers startup errors", "error", err)
+		}
+		for _, t := range mcpTools {
+			r.tools[t.Name()] = t
+		}
+		slog.Info("MCP tools loaded", "count", len(mcpTools))
 	}
 
 	slog.Info("tools loaded", "count", len(r.tools), "permanent", r.workspace.PermanentDir(), "temporary", r.workspace.TemporaryDir())

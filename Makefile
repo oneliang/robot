@@ -4,7 +4,7 @@
 GO := go
 BINARY := robot
 MAIN_PATH := ./cmd/robot
-VERSION_PKG := github.com/oneliang/AgentProjects/robot/internal/version
+VERSION_PKG := github.com/oneliang/robot/internal/version
 
 # Build flags
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")

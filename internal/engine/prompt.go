@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
-	"github.com/oneliang/AgentProjects/robot/internal/tool"
+	"github.com/oneliang/robot/internal/provider"
+	"github.com/oneliang/robot/internal/tool"
 )
 
 func buildSystemPrompt(tools []tool.Tool, workDir string) string {

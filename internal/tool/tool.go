@@ -2,42 +2,21 @@
 package tool
 
 import (
-	"context"
-	"encoding/json"
+	"github.com/oneliang/robot/internal/types"
 )
 
 // Tool is the interface all tools must implement.
-type Tool interface {
-	Name() string
-	Description() string
-	Schema() ParameterSchema
-	Execute(ctx context.Context, params map[string]any) (*Result, error)
-}
+// Alias to types.Tool for backward compatibility.
+type Tool = types.Tool
 
 // Result represents a tool execution result.
-type Result struct {
-	Content string
-	IsError bool
-}
+// Alias to types.Result for backward compatibility.
+type Result = types.Result
 
 // ParameterSchema describes tool parameters as a JSON Schema.
-type ParameterSchema struct {
-	Type       string                `json:"type"` // "object"
-	Properties map[string]PropSchema `json:"properties,omitempty"`
-	Required   []string              `json:"required,omitempty"`
-}
+// Alias to types.ParameterSchema for backward compatibility.
+type ParameterSchema = types.ParameterSchema
 
 // PropSchema describes a single parameter.
-type PropSchema struct {
-	Type        string `json:"type"`
-	Description string `json:"description,omitempty"`
-	Default     any    `json:"default,omitempty"`
-}
-
-// ToMap converts the schema to a generic map for the LLM provider.
-func (s ParameterSchema) ToMap() map[string]any {
-	b, _ := json.Marshal(s)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	return m
-}
+// Alias to types.PropSchema for backward compatibility.
+type PropSchema = types.PropSchema

@@ -12,14 +12,15 @@ import (
 	"time"
 
 	"github.com/peterh/liner"
-	"github.com/oneliang/AgentProjects/robot/internal/engine"
-	"github.com/oneliang/AgentProjects/robot/internal/logger"
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
-	_ "github.com/oneliang/AgentProjects/robot/internal/provider/anthropic"
-	_ "github.com/oneliang/AgentProjects/robot/internal/provider/ollama"
-	_ "github.com/oneliang/AgentProjects/robot/internal/provider/openai"
-	"github.com/oneliang/AgentProjects/robot/internal/tool"
-	"github.com/oneliang/AgentProjects/robot/internal/version"
+	"github.com/oneliang/robot/internal/engine"
+	"github.com/oneliang/robot/internal/logger"
+	"github.com/oneliang/robot/internal/mcp"
+	"github.com/oneliang/robot/internal/provider"
+	_ "github.com/oneliang/robot/internal/provider/anthropic"
+	_ "github.com/oneliang/robot/internal/provider/ollama"
+	_ "github.com/oneliang/robot/internal/provider/openai"
+	"github.com/oneliang/robot/internal/tool"
+	"github.com/oneliang/robot/internal/version"
 )
 
 func main() {
@@ -65,8 +66,18 @@ func main() {
 		}
 	}
 
-	// Create tool registry
-	registry := tool.NewRegistry(ws)
+	// Create MCP loader and manager
+	mcpLoader, err := mcp.NewLoader("")
+	if err != nil {
+		slog.Warn("create MCP loader", "error", err)
+	}
+	var mcpManager *mcp.Manager
+	if mcpLoader != nil {
+		mcpManager = mcp.NewManager(mcpLoader)
+	}
+
+	// Create tool registry (with MCP manager)
+	registry := tool.NewRegistry(ws, mcpManager)
 
 	// Create shell tool (the seed)
 	shell := tool.NewShellTool(workDir)
@@ -94,7 +105,16 @@ func main() {
 			signal.Stop(sigCh)
 		case <-sigCh:
 			signal.Stop(sigCh)
-			fmt.Println("\n\nGoodbye!")
+			fmt.Println("\n\nShutting down...")
+			// Gracefully stop MCP servers
+			if mcpManager != nil {
+				stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer stopCancel()
+				if err := mcpManager.StopAll(stopCtx); err != nil {
+					slog.Warn("stop MCP servers", "error", err)
+				}
+			}
+			fmt.Println("Goodbye!")
 			cancel()
 			os.Exit(0)
 		}
@@ -153,6 +173,13 @@ func main() {
 			engine.ClearConversation(workDir)
 			conversationHistory = nil
 			fmt.Println("\033[33m🗑️  Conversation cleared.\033[0m")
+			continue
+		}
+
+		// Handle /mcp commands
+		if strings.HasPrefix(input, "/mcp ") {
+			handleMCPCommand(ctx, input, mcpManager, registry, shell)
+			line.AppendHistory(input)
 			continue
 		}
 

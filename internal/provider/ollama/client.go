@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
-	"github.com/oneliang/AgentProjects/robot/internal/provider/internal"
+	"github.com/oneliang/robot/internal/provider"
+	"github.com/oneliang/robot/internal/provider/internal"
 )
 
 const (

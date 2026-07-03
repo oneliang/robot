@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oneliang/AgentProjects/robot/internal/provider/internal"
+	"github.com/oneliang/robot/internal/provider/internal"
 )
 
 // mockClient is a test double for provider.Client.

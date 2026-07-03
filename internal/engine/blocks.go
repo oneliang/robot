@@ -1,7 +1,7 @@
 package engine
 
 import (
-	"github.com/oneliang/AgentProjects/robot/internal/provider"
+	"github.com/oneliang/robot/internal/provider"
 )
 
 // Re-export provider block types for convenience.
